@@ -11,7 +11,7 @@
     "severity": "medium",
     "confidence": 0.9,
     "dup_count": 1,
-    "refactored": false,
+  "refactored": true,
     "failed": false
   },
   {
