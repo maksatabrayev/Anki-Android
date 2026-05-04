@@ -535,7 +535,10 @@ class CardContentProvider : ContentProvider() {
                 Timber.d("CardContentProvider: Saving note...")
                 col.updateNote(currentNote)
             }
-            NOTES_ID_CARDS -> throw UnsupportedOperationException("Not yet implemented")
+            NOTES_ID_CARDS -> {
+                Timber.w("CardContentProvider: NOTES_ID_CARDS update not supported yet")
+                return 0
+            }
             NOTES_ID_CARDS_ORD -> {
                 val currentCard = getCardFromUri(uri, col)
                 var isDeckUpdate = false
