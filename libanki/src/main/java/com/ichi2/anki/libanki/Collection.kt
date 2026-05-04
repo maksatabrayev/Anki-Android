@@ -127,7 +127,10 @@ class Collection(
     databaseBuilder: (Backend) -> DB,
 ) {
     val colDb: File
-        get() = collectionFiles.requireDiskBasedCollection().colDb
+        get() =
+            (collectionFiles as? CollectionFiles.FolderBasedCollection)
+                ?.colDb
+                ?: throw UnsupportedOperationException("collection is in-memory")
 
     /** Access backend translations */
     val tr = backend.tr

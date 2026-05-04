@@ -29,7 +29,9 @@ fun importCollectionPackage(
     collectionFiles: CollectionFiles,
     colpkgPath: String,
 ) {
-    val col = collectionFiles.requireDiskBasedCollection()
+    val col =
+        (collectionFiles as? CollectionFiles.FolderBasedCollection)
+            ?: throw UnsupportedOperationException("collection is in-memory")
     backend.importCollectionPackage(
         colPath = col.colDb.absolutePath,
         backupPath = colpkgPath,
