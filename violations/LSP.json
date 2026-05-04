@@ -1,0 +1,32 @@
+[
+  {
+    "id": 3,
+    "issue_id": "(LSP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/provider/CardContentProvider.kt,CardContentProvider.update,538-538)",
+    "principle": "LSP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/provider/CardContentProvider.kt",
+    "symbol": "CardContentProvider.update",
+    "line_range": "538-538",
+    "repository": "Anki-Android",
+    "description": "The update method throws UnsupportedOperationException for certain URIs, violating LSP.",
+    "severity": "medium",
+    "confidence": 0.9,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  },
+  {
+    "id": 4,
+    "issue_id": "(LSP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/libanki/src/main/java/com/ichi2/anki/libanki/CollectionFiles.kt,CollectionFiles.requireDiskBasedCollection,58-62)",
+    "principle": "LSP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/libanki/src/main/java/com/ichi2/anki/libanki/CollectionFiles.kt",
+    "symbol": "CollectionFiles.requireDiskBasedCollection",
+    "line_range": "58-62",
+    "repository": "Anki-Android",
+    "description": "Base class throws UnsupportedOperationException for certain subclasses, violating LSP.",
+    "severity": "high",
+    "confidence": 0.95,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  }
+]

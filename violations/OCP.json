@@ -1,0 +1,32 @@
+[
+  {
+    "id": 5,
+    "issue_id": "(OCP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt,NoteEditorFragment.configureFieldsForNoteType,814-872)",
+    "principle": "OCP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt",
+    "symbol": "NoteEditorFragment.configureFieldsForNoteType",
+    "line_range": "814-872",
+    "repository": "Anki-Android",
+    "description": "Large when/if-else chain dispatches on note type to configure fields. Adding a new note type requires modifying this method, violating OCP.",
+    "severity": "medium",
+    "confidence": 0.85,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  },
+  {
+    "id": 6,
+    "issue_id": "(OCP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserViewModel.kt,CardBrowserViewModel.buildSearchQuery,345-398)",
+    "principle": "OCP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserViewModel.kt",
+    "symbol": "CardBrowserViewModel.buildSearchQuery",
+    "line_range": "345-398",
+    "repository": "Anki-Android",
+    "description": "Hardcoded filter dispatch chain (tag, deck, flag, marked) inside buildSearchQuery. Each new filter type requires modifying this class.",
+    "severity": "medium",
+    "confidence": 0.82,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  }
+]

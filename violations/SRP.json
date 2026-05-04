@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "issue_id": "(SRP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/AbstractFlashcardViewer.kt,AbstractFlashcardViewer,186-2853)",
+    "principle": "SRP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/AbstractFlashcardViewer.kt",
+    "symbol": "AbstractFlashcardViewer",
+    "line_range": "186-2853",
+    "repository": "Anki-Android",
+    "description": "God Class: This class is over 2800 lines long and implements 9+ interfaces. It mixes UI management, business logic, media playback, gesture detection, and network request handling.",
+    "severity": "high",
+    "confidence": 0.95,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  },
+  {
+    "id": 2,
+    "issue_id": "(SRP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt,NoteEditorFragment,218-3162)",
+    "principle": "SRP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt",
+    "symbol": "NoteEditorFragment",
+    "line_range": "218-3162",
+    "repository": "Anki-Android",
+    "description": "God Class: This fragment exceeds 3100 lines and handles note lifecycle, complex UI, multimedia management, image occlusion, tag management, and deck selection.",
+    "severity": "high",
+    "confidence": 0.95,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  }
+]

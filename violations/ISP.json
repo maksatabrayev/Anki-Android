@@ -1,0 +1,17 @@
+[
+  {
+    "id": 7,
+    "issue_id": "(ISP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserViewModel.kt,CardBrowserViewModel,1-420)",
+    "principle": "ISP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserViewModel.kt",
+    "symbol": "CardBrowserViewModel",
+    "line_range": "1-420",
+    "repository": "Anki-Android",
+    "description": "CardBrowserViewModel implements multiple large interfaces (filtering, sorting, multi-select, search, export), forcing implementors into a fat contract. Consumers that only need search functionality must depend on the entire ViewModel.",
+    "severity": "medium",
+    "confidence": 0.80,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  }
+]

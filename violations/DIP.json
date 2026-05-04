@@ -1,0 +1,32 @@
+[
+  {
+    "id": 8,
+    "issue_id": "(DIP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt,DeckPicker,1-680)",
+    "principle": "DIP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt",
+    "symbol": "DeckPicker",
+    "line_range": "1-680",
+    "repository": "Anki-Android",
+    "description": "DeckPicker directly depends on static singleton accessors for sync, collection, and analytics services (~250+ static call sites). High-level policy is tightly coupled to low-level implementations with no abstraction layer.",
+    "severity": "high",
+    "confidence": 0.88,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  },
+  {
+    "id": 9,
+    "issue_id": "(DIP,/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt,NoteEditorFragment,218-3162)",
+    "principle": "DIP",
+    "file_path": "/Users/maksatabrayev/Desktop/Bilkent/semestr8/CS437/repos/Anki-Android/AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt",
+    "symbol": "NoteEditorFragment",
+    "line_range": "218-3162",
+    "repository": "Anki-Android",
+    "description": "NoteEditorFragment directly instantiates and calls static methods on multimedia, collection, and deck services rather than depending on abstractions.",
+    "severity": "high",
+    "confidence": 0.85,
+    "dup_count": 1,
+    "refactored": false,
+    "failed": false
+  }
+]
