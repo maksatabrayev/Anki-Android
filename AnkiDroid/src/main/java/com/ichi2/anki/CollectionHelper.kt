@@ -259,7 +259,10 @@ object CollectionHelper {
      *
      * @throws UnsupportedOperationException if the collection is in-memory
      */
-    fun getCollectionPath(context: Context) = getCollectionPaths(context).requireDiskBasedCollection().colDb
+    fun getCollectionPath(context: Context) =
+        (getCollectionPaths(context) as? CollectionFiles.FolderBasedCollection)
+            ?.colDb
+            ?: throw UnsupportedOperationException("collection is in-memory")
 
     /** A temporary override for [getCurrentAnkiDroidDirectory] */
     var ankiDroidDirectoryOverride: File? = null

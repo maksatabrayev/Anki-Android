@@ -36,6 +36,8 @@ sealed class CollectionFiles {
         val colDb = File(folderPath, "$collectionName.anki2")
         override val mediaFolder = File(folderPath, "$collectionName.media")
         val mediaDb = File(folderPath, "$collectionName.media.db")
+
+        fun requireDiskBasedCollection(): FolderBasedCollection = this
     }
 
     /** An in-memory database with no media files */
@@ -49,17 +51,6 @@ sealed class CollectionFiles {
     class InMemoryWithMedia(
         override val mediaFolder: File,
     ) : CollectionFiles()
-
-    /**
-     * Returns the paths for a disk-based collection
-     *
-     * @throws UnsupportedOperationException if the collection is in-memory
-     */
-    fun requireDiskBasedCollection(): FolderBasedCollection =
-        when (this) {
-            is InMemory, is InMemoryWithMedia -> throw UnsupportedOperationException("collection is in-memory")
-            is FolderBasedCollection -> this
-        }
 
     /**
      * @return Path to the media folder (`collection.media`)
