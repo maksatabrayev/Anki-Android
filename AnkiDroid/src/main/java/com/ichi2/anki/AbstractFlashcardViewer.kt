@@ -29,7 +29,6 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.hardware.SensorManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -37,8 +36,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.GestureDetector
-import android.view.GestureDetector.SimpleOnGestureListener
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -58,7 +55,6 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebView.HitTestResult
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -141,6 +137,8 @@ import com.ichi2.anki.reviewer.AutomaticAnswer.AutomaticallyAnswered
 import com.ichi2.anki.reviewer.AutomaticAnswerAction
 import com.ichi2.anki.reviewer.CardSide
 import com.ichi2.anki.reviewer.EaseButton
+import com.ichi2.anki.reviewer.FlashcardGestureProcessor
+import com.ichi2.anki.reviewer.FlashcardMediaHandler
 import com.ichi2.anki.reviewer.FullScreenMode
 import com.ichi2.anki.reviewer.FullScreenMode.Companion.DEFAULT
 import com.ichi2.anki.reviewer.FullScreenMode.Companion.fromPreference
@@ -162,14 +160,12 @@ import com.ichi2.themes.Themes
 import com.ichi2.themes.Themes.getResFromAttr
 import com.ichi2.ui.FixedEditText
 import com.ichi2.utils.HandlerUtils.newHandler
-import com.ichi2.utils.HashUtil.hashSetInit
 import com.ichi2.utils.Stopwatch
 import com.ichi2.utils.message
 import com.ichi2.utils.negativeButton
 import com.ichi2.utils.positiveButton
 import com.ichi2.utils.show
 import com.ichi2.utils.title
-import com.squareup.seismic.ShakeDetector
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
@@ -193,9 +189,6 @@ abstract class AbstractFlashcardViewer :
     BaseSnackbarBuilderProvider,
     ChangeManager.Subscriber,
     PostRequestHandler {
-    private var ttsInitialized = false
-    private var replayOnTtsInit = false
-
     @VisibleForTesting
     val jsApi by lazy { AnkiDroidJsAPI(this) }
 
@@ -269,9 +262,6 @@ abstract class AbstractFlashcardViewer :
     /**
      * Swipe Detection
      */
-    var gestureDetector: GestureDetector? = null
-        private set
-    private lateinit var gestureDetectorImpl: MyGestureDetector
     private var isXScrolling = false
     private var isYScrolling = false
 
@@ -300,6 +290,36 @@ abstract class AbstractFlashcardViewer :
     @VisibleForTesting
     val onRenderProcessGoneDelegate = OnRenderProcessGoneDelegate(this)
     protected val tts = TTS()
+
+    private val flashcardGestureProcessor by lazy {
+        FlashcardGestureProcessor(
+            context = this,
+            resources = resources,
+            gestureProcessor = gestureProcessor,
+            getTouchLayer = { touchLayer },
+            isGesturesEnabled = { gesturesEnabled },
+            getIsSelecting = { isSelecting },
+            setIsSelecting = { isSelecting = it },
+            isXScrolling = { isXScrolling },
+            isYScrolling = { isYScrolling },
+            onFling = { onFling() },
+            onSingleTap = { onSingleTap() },
+            processCardAction = { consumer -> processCardAction(consumer) },
+        )
+    }
+
+    private val flashcardMediaHandler by lazy {
+        FlashcardMediaHandler(
+            context = this,
+            lifecycle = lifecycle,
+            tts = tts,
+            cardMediaPlayerProvider = { cardMediaPlayer },
+            getColUnsafe = { getColUnsafe },
+            currentCardProvider = { currentCard },
+            displayAnswerProvider = { displayAnswer },
+            launchCatchingTask = { block -> launchCatchingTask { block() } },
+        )
+    }
 
     // ----------------------------------------------------------------------------
     // LISTENERS
@@ -461,22 +481,6 @@ abstract class AbstractFlashcardViewer :
     @get:VisibleForTesting
     protected open val elapsedRealTime: Long
         get() = SystemClock.elapsedRealtime()
-    private val gestureListener =
-        OnTouchListener { _, event ->
-            if (gestureDetector!!.onTouchEvent(event)) {
-                return@OnTouchListener true
-            }
-            if (!gestureDetectorImpl.eventCanBeSentToWebView(event)) {
-                return@OnTouchListener false
-            }
-            // Gesture listener is added before mCard is set
-            processCardAction { cardWebView: WebView? ->
-                if (cardWebView == null) return@processCardAction
-                cardWebView.dispatchTouchEvent(event)
-            }
-            false
-        }
-
     // This is intentionally package-private as it removes the need for synthetic accessors
     @SuppressLint("CheckResult")
     fun processCardAction(cardConsumer: Consumer<WebView?>) {
@@ -570,7 +574,6 @@ abstract class AbstractFlashcardViewer :
         initNavigationDrawer()
         previousAnswerIndicator = PreviousAnswerIndicator(findViewById(R.id.chosen_answer))
         shortAnimDuration = resources.getInteger(android.R.integer.config_shortAnimTime)
-        gestureDetectorImpl = LinkDetectingGestureDetector()
         TtsVoicesFieldFilter.ensureApplied()
     }
 
@@ -602,7 +605,7 @@ abstract class AbstractFlashcardViewer :
         cardRenderContext = createInstance(this, col, typeAnswer!!)
 
         // Initialize text-to-speech. This is an asynchronous operation.
-        tts.initialize(this, ReadTextListener())
+        flashcardMediaHandler.initializeTts(ReadTextListener())
         updateActionBar()
         invalidateOptionsMenu()
     }
@@ -610,12 +613,10 @@ abstract class AbstractFlashcardViewer :
     // Saves deck each time Reviewer activity loses focus
     override fun onPause() {
         super.onPause()
-        gestureDetectorImpl.stopShakeDetector()
+        flashcardGestureProcessor.stopShakeDetector()
         if (this::cardMediaPlayer.isInitialized) {
-            launchCatchingTask {
-                cardMediaPlayer.setEnabled(false)
-            }
-            ReadText.stopTts()
+            flashcardMediaHandler.setMediaEnabled(false)
+            flashcardMediaHandler.stopTts()
         }
         // Prevent loss of data in Cookies
         CookieManager.getInstance().flush()
@@ -623,11 +624,9 @@ abstract class AbstractFlashcardViewer :
 
     override fun onResume() {
         super.onResume()
-        gestureDetectorImpl.startShakeDetector()
+        flashcardGestureProcessor.startShakeDetector()
         if (this::cardMediaPlayer.isInitialized) {
-            launchCatchingTask {
-                cardMediaPlayer.setEnabled(true)
-            }
+            flashcardMediaHandler.setMediaEnabled(true)
         }
         // Reset the activity title
         updateActionBar()
@@ -663,7 +662,7 @@ abstract class AbstractFlashcardViewer :
         if (this::server.isInitialized) {
             server.stop()
         }
-        tts.releaseTts(this)
+    flashcardMediaHandler.releaseTts()
         // WebView.destroy() should be called after the end of use
         // http://developer.android.com/reference/android/webkit/WebView.html#destroy()
         if (cardFrame != null) {
@@ -883,11 +882,10 @@ abstract class AbstractFlashcardViewer :
         cardFrame = findViewById(R.id.flashcard)
         cardFrameParent = cardFrame!!.parent as ViewGroup
         touchLayer =
-            findViewById<FrameLayout>(R.id.touch_layer).apply { setOnTouchListener(gestureListener) }
+            findViewById<FrameLayout>(R.id.touch_layer).apply { setOnTouchListener(flashcardGestureProcessor.touchListener) }
         cardFrame!!.removeAllViews()
 
         // Initialize swipe
-        gestureDetector = GestureDetector(this, gestureDetectorImpl)
         easeButtonsLayout = findViewById(R.id.ease_buttons)
         easeButton1 =
             EaseButton(
@@ -1271,7 +1269,7 @@ abstract class AbstractFlashcardViewer :
         if (webView == null) {
             webView = createWebView()
             cardFrame!!.addView(webView)
-            gestureDetectorImpl.onWebViewCreated(webView!!)
+            flashcardGestureProcessor.onWebViewCreated(webView!!)
         }
         if (webView!!.visibility != View.VISIBLE) {
             webView!!.visibility = View.VISIBLE
@@ -1465,45 +1463,12 @@ abstract class AbstractFlashcardViewer :
      */
     @NeedsTest("media is not played if opExecuted occurs when viewer is in the background")
     protected open fun playMedia(doMediaReplay: Boolean) {
-        // this can occur due to OpChanges when the viewer is on another screen
-        if (!this.lifecycle.currentState.isAtLeast(RESUMED)) {
-            Timber.w("media is not played as the activity is inactive")
-            return
-        }
-        if (cardMediaPlayer.config?.autoplay != true && !doMediaReplay) return
-        // Use TTS if TTS preference enabled and no other media source
-        val useTTS = tts.enabled && !cardMediaPlayer.hasMedia(displayAnswer)
-        // We need to play the media from the proper side of the card
-        if (!useTTS) {
-            launchCatchingTask {
-                val side = if (displayAnswer) SingleCardSide.BACK else SingleCardSide.FRONT
-                when (doMediaReplay) {
-                    true -> cardMediaPlayer.replayAll(side)
-                    false -> cardMediaPlayer.playAllForSide(side.toCardSide())
-                }
-            }
-            return
-        }
-
-        val replayQuestion = cardMediaPlayer.config?.replayQuestion == true
-        // Text to speech is in effect here
-        // If the question is displayed or if the question should be replayed, read the question
-        if (ttsInitialized) {
-            if (!displayAnswer || (doMediaReplay && replayQuestion)) {
-                readCardTts(SingleCardSide.FRONT)
-            }
-            if (displayAnswer) {
-                readCardTts(SingleCardSide.BACK)
-            }
-        } else {
-            replayOnTtsInit = true
-        }
+        flashcardMediaHandler.playMedia(doMediaReplay)
     }
 
     @VisibleForTesting
     fun readCardTts(side: SingleCardSide) {
-        val tags = legacyGetTtsTags(getColUnsafe, currentCard!!, side, this)
-        tts.readCardText(getColUnsafe, tags, currentCard!!, side.toCardSide())
+        flashcardMediaHandler.readCardTts(side)
     }
 
     /**
@@ -1526,14 +1491,7 @@ abstract class AbstractFlashcardViewer :
      * Shows the dialogue for selecting TTS for the current card and cardside.
      */
     protected fun showSelectTtsDialogue() {
-        if (ttsInitialized) {
-            tts.selectTts(
-                getColUnsafe,
-                this,
-                currentCard!!,
-                if (displayAnswer) CardSide.ANSWER else CardSide.QUESTION,
-            )
-        }
+        flashcardMediaHandler.showSelectTtsDialogue()
     }
 
     open fun fillFlashcard() {
@@ -1543,7 +1501,7 @@ abstract class AbstractFlashcardViewer :
             return
         }
         processCardAction { cardWebView: WebView? -> loadContentIntoCard(cardWebView, cardContent!!) }
-        gestureDetectorImpl.onFillFlashcard()
+        flashcardGestureProcessor.onFillFlashcard()
         if (!displayAnswer) {
             updateForNewCard()
         }
@@ -1640,8 +1598,7 @@ abstract class AbstractFlashcardViewer :
     }
 
     private suspend fun stopCardMediaPlayer() {
-        cardMediaPlayer.stop()
-        ReadText.stopTts()
+        flashcardMediaHandler.stopCardMediaPlayer()
     }
 
     override fun executeCommand(
@@ -2067,231 +2024,13 @@ abstract class AbstractFlashcardViewer :
         private val scrollYRunnable = Runnable { isYScrolling = false }
     }
 
-    internal open inner class MyGestureDetector : SimpleOnGestureListener() {
-        override fun onFling(
-            e1: MotionEvent?,
-            e2: MotionEvent,
-            velocityX: Float,
-            velocityY: Float,
-        ): Boolean {
-            Timber.d("onFling")
-
-            // #5741 - A swipe from the top caused delayedHide to be triggered,
-            // accepting a gesture and quickly disabling the status bar, which wasn't ideal.
-            // it would be lovely to use e1.getEdgeFlags(), but alas, it doesn't work.
-            if (e1 != null && isTouchingEdge(e1)) {
-                Timber.d("ignoring edge fling")
-                return false
-            }
-
-            // Go back to immersive mode if the user had temporarily exited it (and then execute swipe gesture)
-            this@AbstractFlashcardViewer.onFling()
-            if (e1 != null && gesturesEnabled) {
-                try {
-                    val dy = e2.y - e1.y
-                    val dx = e2.x - e1.x
-                    gestureProcessor.onFling(
-                        dx,
-                        dy,
-                        velocityX,
-                        velocityY,
-                        isSelecting,
-                        isXScrolling,
-                        isYScrolling,
-                    )
-                } catch (e: Exception) {
-                    Timber.e(e, "onFling Exception")
-                }
-            }
-            return false
-        }
-
-        private fun isTouchingEdge(e1: MotionEvent): Boolean {
-            val height = touchLayer!!.height
-            val width = touchLayer!!.width
-            val margin = NO_GESTURE_BORDER_DIP * resources.displayMetrics.density + 0.5f
-            return e1.x < margin || e1.y < margin || height - e1.y < margin || width - e1.x < margin
-        }
-
-        override fun onDoubleTap(e: MotionEvent): Boolean {
-            if (gesturesEnabled) {
-                gestureProcessor.onDoubleTap()
-            }
-            return true
-        }
-
-        override fun onSingleTapUp(e: MotionEvent): Boolean = false
-
-        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            // Go back to immersive mode if the user had temporarily exited it (and ignore the tap gesture)
-            if (onSingleTap()) {
-                return true
-            }
-            executeTouchCommand(e)
-            return false
-        }
-
-        protected open fun executeTouchCommand(e: MotionEvent) {
-            if (gesturesEnabled && !isSelecting) {
-                val height = touchLayer!!.height
-                val width = touchLayer!!.width
-                val posX = e.x
-                val posY = e.y
-                gestureProcessor.onTap(height, width, posX, posY)
-            }
-            isSelecting = false
-        }
-
-        open fun onWebViewCreated(webView: WebView) {
-            // intentionally blank
-        }
-
-        open fun onFillFlashcard() {
-            // intentionally blank
-        }
-
-        open fun eventCanBeSentToWebView(event: MotionEvent): Boolean = true
-
-        open fun startShakeDetector() {
-            // intentionally blank
-        }
-
-        open fun stopShakeDetector() {
-            // intentionally blank
-        }
-    }
-
     protected open fun onSingleTap(): Boolean = false
 
     protected open fun onFling() {}
 
-    /** #6141 - blocks clicking links from executing "touch" gestures.
-     * COULD_BE_BETTER: Make base class static and move this out of the CardViewer  */
-    internal inner class LinkDetectingGestureDetector :
-        MyGestureDetector(),
-        ShakeDetector.Listener {
-        private var shakeDetector: ShakeDetector? = null
-
-        init {
-            initShakeDetector()
-        }
-
-        private fun initShakeDetector() {
-            Timber.d("Initializing shake detector")
-            if (gestureProcessor.isBound(Gesture.SHAKE)) {
-                val sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
-                shakeDetector =
-                    ShakeDetector(this).apply {
-                        start(sensorManager, SensorManager.SENSOR_DELAY_UI)
-                    }
-            }
-        }
-
-        override fun stopShakeDetector() {
-            shakeDetector?.stop()
-            shakeDetector = null
-        }
-
-        override fun startShakeDetector() {
-            if (shakeDetector == null) {
-                initShakeDetector()
-            }
-        }
-
-        /** A list of events to process when listening to WebView touches   */
-        private val desiredTouchEvents = hashSetInit<MotionEvent>(2)
-
-        /** A list of events we sent to the WebView (to block double-processing)  */
-        private val dispatchedTouchEvents = hashSetInit<MotionEvent>(2)
-
-        override fun hearShake() {
-            Timber.d("Shake detected!")
-            gestureProcessor.onShake()
-        }
-
-        override fun onFillFlashcard() {
-            Timber.d("Removing pending touch events for gestures")
-            desiredTouchEvents.clear()
-            dispatchedTouchEvents.clear()
-        }
-
-        override fun eventCanBeSentToWebView(event: MotionEvent): Boolean {
-            // if we processed the event, we don't want to perform it again
-            return !dispatchedTouchEvents.remove(event)
-        }
-
-        override fun executeTouchCommand(e: MotionEvent) {
-            e.action = MotionEvent.ACTION_DOWN
-            val upEvent = MotionEvent.obtainNoHistory(e)
-            upEvent.action = MotionEvent.ACTION_UP
-
-            // mark the events we want to process
-            desiredTouchEvents.add(e)
-            desiredTouchEvents.add(upEvent)
-
-            // mark the events to can guard against double-processing
-            dispatchedTouchEvents.add(e)
-            dispatchedTouchEvents.add(upEvent)
-            Timber.d("Dispatching touch events")
-            processCardAction { cardWebView: WebView? ->
-                if (cardWebView != null) {
-                    cardWebView.dispatchTouchEvent(e)
-                    cardWebView.dispatchTouchEvent(upEvent)
-                } else {
-                    Timber.w("AbstractFlashcardViewer:: cardWebView is null")
-                }
-            }
-        }
-
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onWebViewCreated(webView: WebView) {
-            Timber.d("Initializing WebView touch handler")
-            webView.setOnTouchListener { webViewAsView: View, motionEvent: MotionEvent ->
-                if (!desiredTouchEvents.remove(motionEvent)) {
-                    return@setOnTouchListener false
-                }
-
-                // We need an associated up event so the WebView doesn't keep a selection
-                // But we don't want to handle this as a touch event.
-                if (motionEvent.action == MotionEvent.ACTION_UP) {
-                    return@setOnTouchListener true
-                }
-                val cardWebView = webViewAsView as WebView
-                val result: HitTestResult =
-                    try {
-                        cardWebView.hitTestResult
-                    } catch (e: Exception) {
-                        Timber.w(e, "Cannot obtain HitTest result")
-                        return@setOnTouchListener true
-                    }
-                if (isLinkClick(result)) {
-                    Timber.v("Detected link click - ignoring gesture dispatch")
-                    return@setOnTouchListener true
-                }
-                Timber.v("Executing continuation for click type: %d", result.type)
-                super.executeTouchCommand(motionEvent)
-                true
-            }
-        }
-
-        private fun isLinkClick(result: HitTestResult?): Boolean {
-            if (result == null) {
-                return false
-            }
-            val type = result.type
-            return (
-                type == HitTestResult.SRC_ANCHOR_TYPE ||
-                    type == HitTestResult.SRC_IMAGE_ANCHOR_TYPE
-            )
-        }
-    }
-
     /** Callback for when TTS has been initialized.  */
     fun ttsInitialized() {
-        ttsInitialized = true
-        if (replayOnTtsInit) {
-            playMedia(true)
-        }
+        flashcardMediaHandler.markTtsInitialized()
     }
 
     protected open fun shouldDisplayMark(): Boolean = isMarked(getColUnsafe, currentCard!!.note(getColUnsafe))
@@ -2748,9 +2487,6 @@ abstract class AbstractFlashcardViewer :
 
         /** Handle providing help for "Image Not Found"  */
         internal val mediaErrorHandler = MediaErrorHandler()
-
-        // Android design spec for the size of the status bar.
-        private const val NO_GESTURE_BORDER_DIP = 24
 
         // maximum screen distance from initial touch where we will consider a click related to the touch
         private const val CLICK_ACTION_THRESHOLD = 200
